@@ -254,31 +254,32 @@ function editorInlineExtension(plugin: WordCountIndicatorPlugin) {
       destroy() {}
 
       buildDecorations() {
+        // Scan visible text for wikilinks to avoid relying on metadata positions
         const builder = new RangeSetBuilder<Decoration>();
-        const mdView = plugin.app.workspace.getActiveViewOfType(MarkdownView);
-        const file = mdView?.file;
-        if (!file) return builder.finish();
+        const pattern = /\[\[([^\]\|#]+)(?:#[^\]\|]+)?(?:\|[^\]]+)?\]\]/g;
 
-        // Pull link tokens from metadata cache
-        const cache = plugin.app.metadataCache.getFileCache(file);
-        const links = cache?.links || [];
-        if (!links.length) return Decoration.none;
+        for (const { from, to } of this.view.visibleRanges) {
+          const slice = this.view.state.doc.sliceString(from, to);
+          pattern.lastIndex = 0;
+          let m: RegExpExecArray | null;
+          while ((m = pattern.exec(slice))) {
+            const full = m[0];
+            const link = m[1];
+            const endPos = from + m.index + full.length; // after the link
 
-        for (const l of links) {
-          // Many Obsidian versions include .original for the raw text; guard in case it's missing
-          const raw = (l as any).original || l.link || "";
-          if (!raw) continue;
-          const clean = stripSectionAndAlias(raw);
-          const from = l.position.end.offset; // Place after link
+            const mdView = plugin.app.workspace.getActiveViewOfType(MarkdownView);
+            const sourcePath = mdView?.file?.path || "";
 
-          const deco = Decoration.widget({
-            widget: new WCIWidget(plugin, file.path, clean),
-            side: 1,
-          });
-          builder.add(from, from, deco);
+            const deco = Decoration.widget({
+              widget: new WCIWidget(plugin, sourcePath, link),
+              side: 1,
+            });
+            builder.add(endPos, endPos, deco);
+          }
         }
 
-        return builder.finish();
+        const result = builder.finish();
+        return result || Decoration.none;
       }
     },
     {
@@ -317,7 +318,6 @@ class WCISettingsTab extends PluginSettingTab {
             if (!Number.isNaN(n) && n > 0) {
               this.plugin.settings.fullWordTarget = n;
               await this.plugin.saveSettings();
-              this.plugin.refreshActiveEditors();
             }
           })
       );
@@ -329,7 +329,6 @@ class WCISettingsTab extends PluginSettingTab {
         t.setValue(this.plugin.settings.useLogScale).onChange(async (v) => {
           this.plugin.settings.useLogScale = v;
           await this.plugin.saveSettings();
-          this.plugin.refreshActiveEditors();
         })
       );
 
@@ -340,7 +339,6 @@ class WCISettingsTab extends PluginSettingTab {
         t.setValue(this.plugin.settings.showTooltip).onChange(async (v) => {
           this.plugin.settings.showTooltip = v;
           await this.plugin.saveSettings();
-          this.plugin.refreshActiveEditors();
         })
       );
   }
@@ -367,22 +365,11 @@ export default class WordCountIndicatorPlugin extends Plugin {
     // Add settings
     this.addSettingTab(new WCISettingsTab(this.app, this));
 
-    // Force refresh when the active file changes (ensures we only decorate the open file).
-    this.registerEvent(
-      this.app.workspace.on("active-leaf-change", () => {
-        this.refreshActiveEditors();
-      })
-    );
+    // No explicit refresh; decorations update on edit/scroll naturally.
   }
 
   refreshActiveEditors() {
-    // Nudge editor to rebuild decorations (cheap). Editing/scrolling also triggers it.
-    const md = this.app.workspace.getActiveViewOfType(MarkdownView);
-    const cm = (md?.editor as any)?.cm as EditorView | undefined;
-    if (cm) {
-      // Schedule a trivial measure to provoke a refresh without DOM reads/writes
-      cm.requestMeasure?.({ read: () => null });
-    }
+    // No-op: we rely on natural CM updates (edit/scroll) to rebuild decorations.
   }
 
   onunload() {}

@@ -9,8 +9,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@codemirror/state": "^6.4.1",
-    "@codemirror/view": "^6.24.0",
     "esbuild": "^0.21.5",
     "obsidian": "^1.7.0",
     "typescript": "^5.5.4"
