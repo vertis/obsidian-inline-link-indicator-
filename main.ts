@@ -254,36 +254,42 @@ function editorInlineExtension(plugin: WordCountIndicatorPlugin) {
       destroy() {}
 
       buildDecorations() {
-        const builder = new RangeSetBuilder<Decoration>();
         const mdView = plugin.app.workspace.getActiveViewOfType(MarkdownView);
         const file = mdView?.file;
-        if (!file) return builder.finish();
+        if (!mdView || !file) return Decoration.none;
 
         // Pull link tokens from metadata cache
         const cache = plugin.app.metadataCache.getFileCache(file);
-        const links = cache?.links || [];
+        const links = cache?.links ?? [];
         if (!links.length) return Decoration.none;
 
+        const doc = this.view.state.doc;
+        const ranges: any[] = [];
+
         for (const l of links) {
-          // Many Obsidian versions include .original for the raw text; guard in case it's missing
-          const raw = (l as any).original || l.link || "";
-          if (!raw) continue;
-          const clean = stripSectionAndAlias(raw);
-          const from = l.position.end.offset; // Place after link
+          // Prefer the raw '[[...]]' text when present; otherwise fall back to parsed target
+          const raw = (l as any).original ?? l.link ?? "";
+          if (!raw || (typeof raw === "string" && !raw.startsWith("[["))) continue;
+          const end = (l as any).position?.end;
+          const target = (l as any).link as string | undefined;
+          if (!end || !target) continue;
+
+          // Convert {line, col} to absolute offset within the current document
+          const lineInfo = doc.line(end.line + 1); // CM6 lines are 1-based
+          const offset = Math.min(lineInfo.to, lineInfo.from + end.col);
 
           const deco = Decoration.widget({
-            widget: new WCIWidget(plugin, file.path, clean),
+            widget: new WCIWidget(plugin, file.path, stripSectionAndAlias(target)),
             side: 1,
           });
-          builder.add(from, from, deco);
+          ranges.push(deco.range(offset, offset));
         }
 
-        return builder.finish();
+        return ranges.length ? Decoration.set(ranges, true) : Decoration.none;
       }
     },
     {
-      decorations: (v) => v.decorations,
-      provide: (plugin) => EditorView.decorations.from(plugin)
+      decorations: (v) => v.decorations
     }
   );
 }
