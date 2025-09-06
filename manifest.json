@@ -1,0 +1,12 @@
+{
+  "id": "inline-wordcount-indicator",
+  "name": "Inline Word Count Indicator",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Shows a progressively filled sphere next to [[links]] indicating the linked note's word count, with tooltip.",
+  "author": "You",
+  "authorUrl": "https://example.com",
+  "isDesktopOnly": false,
+  "main": "main.js"
+}
+

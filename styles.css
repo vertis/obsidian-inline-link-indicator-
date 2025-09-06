@@ -1,0 +1,49 @@
+/* Inline Word Count Indicator - minimal, theme-friendly */
+.wci {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-left: 0.25em;
+  vertical-align: text-bottom;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  /* Use CSS custom property for fill angle */
+  background: conic-gradient(
+    currentColor var(--wci-angle, 0deg),
+    transparent 0
+  );
+  opacity: 0.8;
+}
+
+.wci--loading {
+  /* A subtle spinner-like hatch while loading */
+  background: repeating-conic-gradient(
+    currentColor 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  opacity: 0.4;
+}
+
+.wci--missing {
+  /* Unresolved link = ring only */
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent 55%,
+    currentColor 56% 57%,
+    transparent 58%
+  );
+  opacity: 0.5;
+}
+
+.wci--error {
+  background: transparent;
+  outline: 1px dashed currentColor;
+  opacity: 0.5;
+}
+
+/* Make it feel consistent in both views */
+.markdown-reading-view .wci,
+.markdown-source-view .wci {
+  cursor: default;
+}
+
