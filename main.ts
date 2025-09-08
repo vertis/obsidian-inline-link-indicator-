@@ -19,7 +19,7 @@ import {
 
 /* ---------------- Settings ---------------- */
 
-interface WordCountIndicatorSettings {
+interface InlineLinkIndicatorSettings {
   /** Words considered a “full” circle. */
   fullWordTarget: number; // default 1000
 
@@ -30,7 +30,7 @@ interface WordCountIndicatorSettings {
   showTooltip: boolean; // default true
 }
 
-const DEFAULT_SETTINGS: WordCountIndicatorSettings = {
+const DEFAULT_SETTINGS: InlineLinkIndicatorSettings = {
   fullWordTarget: 1000,
   useLogScale: true,
   showTooltip: true,
@@ -48,24 +48,53 @@ function stripSectionAndAlias(link: string): string {
 }
 
 function countWords(text: string): number {
+  // Remove frontmatter if present
+  let processedText = text;
+  if (text.startsWith('---')) {
+    const endMatch = text.indexOf('\n---\n', 4);
+    if (endMatch !== -1) {
+      // Skip past the frontmatter
+      processedText = text.substring(endMatch + 5);
+    }
+  }
+  
   // Simple, fast tokenizer. Adjust if you want to ignore code blocks, YAML, etc.
-  const m = text.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9_’'-]+/g);
+  const m = processedText.match(/[A-Za-zÀ-ÖØ-öø-ÿ0-9_''-]+/g);
   return m ? m.length : 0;
 }
 
 function pctFromCount(count: number, full: number, useLog: boolean): number {
   if (count <= 0) return 0;
   if (!useLog) return Math.min(1, count / Math.max(1, full));
-  // Log10 scale: log(count+1)/log(full+1)
-  const denom = Math.log10(Math.max(2, full) + 1);
-  const numer = Math.log10(count + 1);
-  return Math.max(0, Math.min(1, numer / denom));
+  
+  // Custom logarithmic scale targeting:
+  // 10 words ≈ 5%, 100 words ≈ 20%, 500 words ≈ 75%, 1000 words = 100%
+  // Power function with exponent > 1 to compress small values
+  const ratio = count / Math.max(1, full);
+  if (ratio >= 1) return 1;
+  
+  // Use a power curve that compresses small values
+  // Then apply a log transformation for the upper range
+  if (count <= 100) {
+    // For small counts, use a steeper curve
+    // 10 words = 5% means 10/1000 = 0.01 should map to 0.05
+    // 100 words = 20% means 100/1000 = 0.1 should map to 0.2
+    return Math.pow(count / 1000, 0.7) * 2;
+  } else {
+    // For larger counts, use logarithmic scaling
+    // Map 100-1000 to 20%-100%
+    const logCount = Math.log10(count);
+    const logMin = Math.log10(100); // 2
+    const logMax = Math.log10(1000); // 3
+    const normalized = (logCount - logMin) / (logMax - logMin);
+    return 0.2 + normalized * 0.8;
+  }
 }
 
 function renderIndicator(
   el: HTMLElement,
   count: number,
-  settings: WordCountIndicatorSettings
+  settings: InlineLinkIndicatorSettings
 ) {
   const pct = pctFromCount(
     count,
@@ -82,11 +111,11 @@ function renderIndicator(
 
 /* ---------------- Word Count Cache ---------------- */
 
-class WordCountCache {
-  private plugin: WordCountIndicatorPlugin;
+class LinkWordCountCache {
+  private plugin: InlineLinkIndicatorPlugin;
   private cache = new Map<string, { count: number; mtime: number }>();
 
-  constructor(plugin: WordCountIndicatorPlugin) {
+  constructor(plugin: InlineLinkIndicatorPlugin) {
     this.plugin = plugin;
 
     // Invalidate modified files
@@ -127,7 +156,7 @@ class WordCountCache {
 /* ---------------- Markdown (Reading) View ---------------- */
 
 function enhanceReadingView(
-  plugin: WordCountIndicatorPlugin,
+  plugin: InlineLinkIndicatorPlugin,
   container: HTMLElement,
   ctx: MarkdownPostProcessorContext
 ) {
@@ -178,13 +207,13 @@ function enhanceReadingView(
 
 /* ---------------- Live Preview (Editor) ---------------- */
 
-class WCIWidget extends WidgetType {
-  private plugin: WordCountIndicatorPlugin;
+class ILIWidget extends WidgetType {
+  private plugin: InlineLinkIndicatorPlugin;
   private sourcePath: string;
   private link: string;
 
   constructor(
-    plugin: WordCountIndicatorPlugin,
+    plugin: InlineLinkIndicatorPlugin,
     sourcePath: string,
     link: string
   ) {
@@ -194,7 +223,7 @@ class WCIWidget extends WidgetType {
     this.link = link;
   }
 
-  eq(other: WCIWidget) {
+  eq(other: ILIWidget) {
     // Reuse widget if same link + same scale-relevant settings
     return (
       this.link === other.link &&
@@ -234,7 +263,7 @@ class WCIWidget extends WidgetType {
   }
 }
 
-function editorInlineExtension(plugin: WordCountIndicatorPlugin) {
+function editorInlineExtension(plugin: InlineLinkIndicatorPlugin) {
   return ViewPlugin.fromClass(
     class {
       decorations: any;
@@ -279,7 +308,7 @@ function editorInlineExtension(plugin: WordCountIndicatorPlugin) {
           const offset = Math.min(lineInfo.to, lineInfo.from + end.col);
 
           const deco = Decoration.widget({
-            widget: new WCIWidget(plugin, file.path, stripSectionAndAlias(target)),
+            widget: new ILIWidget(plugin, file.path, stripSectionAndAlias(target)),
             side: 1,
           });
           ranges.push(deco.range(offset, offset));
@@ -296,10 +325,10 @@ function editorInlineExtension(plugin: WordCountIndicatorPlugin) {
 
 /* ---------------- Settings Tab ---------------- */
 
-class WCISettingsTab extends PluginSettingTab {
-  plugin: WordCountIndicatorPlugin;
+class ILISettingsTab extends PluginSettingTab {
+  plugin: InlineLinkIndicatorPlugin;
 
-  constructor(app: App, plugin: WordCountIndicatorPlugin) {
+  constructor(app: App, plugin: InlineLinkIndicatorPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
@@ -308,7 +337,7 @@ class WCISettingsTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h3", { text: "Inline Word Count Indicator" });
+    containerEl.createEl("h3", { text: "Inline Link Indicator" });
 
     new Setting(containerEl)
       .setName("Full word target")
@@ -355,13 +384,13 @@ class WCISettingsTab extends PluginSettingTab {
 
 /* ---------------- Plugin ---------------- */
 
-export default class WordCountIndicatorPlugin extends Plugin {
-  settings: WordCountIndicatorSettings;
-  wordCache!: WordCountCache;
+export default class InlineLinkIndicatorPlugin extends Plugin {
+  settings: InlineLinkIndicatorSettings;
+  wordCache!: LinkWordCountCache;
 
   async onload() {
     await this.loadSettings();
-    this.wordCache = new WordCountCache(this);
+    this.wordCache = new LinkWordCountCache(this);
 
     // Reading view: inject next to <a.internal-link>
     this.registerMarkdownPostProcessor((el, ctx) =>
@@ -372,7 +401,7 @@ export default class WordCountIndicatorPlugin extends Plugin {
     this.registerEditorExtension(editorInlineExtension(this));
 
     // Add settings
-    this.addSettingTab(new WCISettingsTab(this.app, this));
+    this.addSettingTab(new ILISettingsTab(this.app, this));
 
     // Force refresh when the active file changes (ensures we only decorate the open file).
     this.registerEvent(

@@ -1,11 +1,11 @@
 {
-  "id": "inline-wordcount-indicator",
-  "name": "Inline Word Count Indicator",
+  "id": "inline-link-indicator",
+  "name": "Inline Link Indicator",
   "version": "0.1.0",
   "minAppVersion": "1.4.0",
-  "description": "Shows a progressively filled sphere next to [[links]] indicating the linked note's word count, with tooltip.",
-  "author": "You",
-  "authorUrl": "https://example.com",
+  "description": "Shows a progressively filled circle next to [[links]] indicating the linked note's word count, with tooltip.",
+  "author": "vertis",
+  "authorUrl": "https://github.com/vertis",
   "isDesktopOnly": false,
   "main": "main.js"
 }
